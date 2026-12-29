@@ -1,7 +1,8 @@
 const MESSAGE = 1, SIGNAL = 2;
 const encoder = new TextEncoder();
 const socketUrl = `${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}/live`;
-const unavailable = 'Couldn’t connect to StudyDuck. Check your network and try again.';
+const unavailable = 'The live connection failed. Check the HTTPS link and WebSocket forwarding for /live.';
+const workerError = 'Secure sign-in couldn’t start. Reload in an updated browser and check that the site allows WebAssembly.';
 const full = 'Two people are already connected. Close another session to join.';
 
 export type Note = { id: string; sender: string; time: number; text: string; photo?: string };
@@ -22,16 +23,20 @@ function identity() {
 
 export function tryLogin(password: string): Promise<Room | null> {
   return new Promise((resolve, reject) => {
-    if (!globalThis.isSecureContext || !crypto.subtle) return reject(Error('Open StudyDuck over HTTPS or localhost.'));
-    const worker = new Worker(new URL('./login.worker.ts', import.meta.url), { type: 'module' });
-    const socket = new WebSocket(socketUrl);
+    if (!globalThis.isSecureContext || !crypto.subtle) return reject(Error('Open the HTTPS link from the server console. An HTTP address cannot start a secure session.'));
+    let worker: Worker;
+    try { worker = new Worker(new URL('./login.worker.ts', import.meta.url), { type: 'module' }); }
+    catch { return reject(Error(workerError)); }
+    let socket: WebSocket;
+    try { socket = new WebSocket(socketUrl); }
+    catch { worker.terminate(); return reject(Error(unavailable)); }
     let keys: CryptoKey[];
-    const timer = setTimeout(() => finish(null, unavailable), 22_000);
+    const timer = setTimeout(() => finish(null, 'Secure sign-in timed out. Reload the page and try again.'), 22_000);
     function finish(room: Room | null, error?: string) {
       clearTimeout(timer);
       worker.terminate();
       if (!room) {
-        socket.onclose = null;
+        socket.onopen = socket.onmessage = socket.onclose = null;
         socket.close();
       }
       if (error) reject(Error(error));
@@ -39,14 +44,16 @@ export function tryLogin(password: string): Promise<Room | null> {
     }
     socket.onopen = () => worker.postMessage({ type: 'start', password });
     socket.onclose = e => {
-      if (e.code === 4010) return finish(null, 'StudyDuck setup is incomplete. Contact the site owner.');
+      if (e.code === 4010) return finish(null, 'StudyDuck setup is incomplete. The site owner needs to set ROOM_CODE and restart.');
       if (e.code === 4029) return finish(null, 'Too many attempts. Try again in a minute.');
       finish(null, e.code === 4009 ? full : unavailable);
     };
-    worker.onerror = () => finish(null, unavailable);
+    worker.onerror = () => finish(null, workerError);
+    worker.onmessageerror = () => finish(null, workerError);
     worker.onmessage = ({ data }) => {
       if (data.type === 'miss') return finish(null);
-      if (data.type === 'error') return finish(null, unavailable);
+      if (data.type === 'error') return finish(null, workerError);
+      if (socket.readyState !== WebSocket.OPEN) return;
       if (data.keys) keys = data.keys;
       socket.send(JSON.stringify({ type: data.type, proof: data.proof }));
     };

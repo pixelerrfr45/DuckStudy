@@ -6,13 +6,17 @@ import { join, extname } from 'node:path';
 import { attachRoom } from './room.mjs';
 import { readRegistration } from './setup.mjs';
 import { originPolicy } from './origin.mjs';
+import { prepareTunnel } from './quick-tunnel.mjs';
 
 const envFile = fileURLToPath(new URL('../.env', import.meta.url));
 if (existsSync(envFile)) process.loadEnvFile(envFile);
+const quick = process.env.QUICK_TUNNEL === '1';
 const port = Number(process.env.PORT || process.env.SERVER_PORT || 3000);
-const host = process.env.HOST || (process.env.SERVER_PORT ? '0.0.0.0' : '127.0.0.1');
+const host = quick ? '127.0.0.1' : process.env.HOST || (process.env.SERVER_PORT ? '0.0.0.0' : '127.0.0.1');
 const tls = process.env.TLS_CERT && process.env.TLS_KEY;
-const allowed = originPolicy(process.env.PUBLIC_ORIGIN, tls);
+if (quick && (tls || process.env.PUBLIC_ORIGIN)) throw Error('Unset PUBLIC_ORIGIN, TLS_KEY and TLS_CERT when using QUICK_TUNNEL.');
+let origin = quick ? () => [] : originPolicy(process.env.PUBLIC_ORIGIN, tls);
+const allowed = host => origin(host);
 const root = fileURLToPath(new URL('../dist/', import.meta.url));
 const types = {
   '.html': 'text/html; charset=utf-8', '.webmanifest': 'application/manifest+json',
@@ -52,9 +56,27 @@ function serve(req, res) {
 
 const app = tls ? createTLS({ cert: readFileSync(process.env.TLS_CERT), key: readFileSync(process.env.TLS_KEY) }, serve) : createServer(serve);
 const registration = await readRegistration();
-if (!registration) console.warn('Private room disabled. Set ROOM_CODE or run npm run setup, then restart.');
+if (!registration && quick) throw Error('Set ROOM_CODE in the panel or .env before enabling QUICK_TUNNEL.');
+const startTunnel = quick && await prepareTunnel();
+let stopTunnel;
 const closeRoom = attachRoom(app, allowed, registration);
-app.listen(port, host, () => console.log(`StudyDuck listening on ${host}:${app.address().port}. ${process.env.PUBLIC_ORIGIN || 'Use HTTPS for remote connections.'}`));
+app.listen(port, host, () => {
+  const boundPort = app.address().port;
+  console.log(`StudyDuck listening on ${host}:${boundPort}. ${process.env.PUBLIC_ORIGIN || 'Use HTTPS for remote connections.'}`);
+  if (registration) console.log('Private room configured.');
+  else console.warn('Private room disabled. Set ROOM_CODE or run npm run setup, then restart.');
+  if (startTunnel) {
+    stopTunnel = startTunnel(boundPort, url => { origin = originPolicy(url, false); }, () => {
+      process.exitCode = 1;
+      shutdown();
+    });
+  }
+});
+function shutdown() {
+  stopTunnel?.();
+  closeRoom();
+  app.close();
+}
 for (const signal of ['SIGINT', 'SIGTERM']) {
-  process.once(signal, () => { closeRoom(); app.close(); });
+  process.once(signal, shutdown);
 }

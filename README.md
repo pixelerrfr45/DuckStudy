@@ -9,6 +9,16 @@ StudyDuck runs as a single Node.js web service (Node 22.13+). Keep one instance 
 3. Use `npm start` as the startup command. It builds the web assets automatically on first run and after frontend changes. Reinstall dependencies after changes to `package-lock.json`.
 4. Serve the site over HTTPS. Forward `/` and the `/live` WebSocket upgrade to the same Node process. Keep the backend port private to the proxy. The browser needs HTTPS for remote chat, microphone and camera access.
 
+### Panel with only an HTTP IP and port
+
+Browsers block secure sign-in and calls on a remote `http://IP:port`. For temporary testing on a Linux x64 or arm64 panel that permits Cloudflare Quick Tunnels:
+
+1. Set `ROOM_CODE` and `QUICK_TUNNEL=1` in the panel’s private environment variables or in `/home/container/.env` next to `package.json`. Remove `PUBLIC_ORIGIN`, `TLS_CERT` and `TLS_KEY` for this mode. Keep the codeword private; anyone who knows it can join an available slot.
+2. Restart using `npm start`. The first run downloads the official `cloudflared` release (about 40 MB) from GitHub, verifies its SHA-256 and caches it in `.private/https/`. Node listens on loopback only. The panel must permit executable files and outbound connections to GitHub and Cloudflare, including port 7844.
+3. Look for `StudyDuck temporary HTTPS link:` in the console. Open that same `https://….trycloudflare.com` address on both devices, then submit the exact codeword as one word. If the link is still starting up, wait for `Registered tunnel connection` before retrying.
+
+This optional mode publishes the site through Cloudflare, which terminates HTTPS. Anyone with the link can see the homework page. The app still encrypts private messages and photos in the browser. [Quick Tunnels](https://developers.cloudflare.com/tunnel/get-started/quick-tunnels/) are for testing: **the address changes after every restart**. For permanent bookmarks, use a stable HTTPS domain or ask the host for HTTPS with WebSocket forwarding to `/live`. Disable the temporary mode by removing `QUICK_TUNNEL` and restarting.
+
 ### Environment
 
 The server also reads `.env` in the project root. Panel variables take priority. Restart after configuration changes.

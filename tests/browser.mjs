@@ -9,7 +9,7 @@ const code = randomUUID();
 const port = '43197';
 const base = `http://127.0.0.1:${port}`;
 const server = spawn(process.execPath, ['server/index.mjs'], {
-  env: { ...process.env, HOST: '127.0.0.1', PORT: port, PUBLIC_ORIGIN: '', ROOM_CODE: code, STUN_URL: '', TURN_SECRET: '', TLS_KEY: '' },
+  env: { ...process.env, HOST: '127.0.0.1', PORT: port, PUBLIC_ORIGIN: '', ROOM_CODE: code, STUN_URL: '', TURN_SECRET: '', TLS_KEY: '', QUICK_TUNNEL: '0' },
   stdio: ['ignore', 'pipe', 'inherit']
 });
 const browsers = [];
@@ -38,9 +38,21 @@ async function open(browser, phone = false) {
 
 try {
   await Promise.race([once(server.stdout, 'data'), once(server, 'exit').then(() => { throw Error('Test server exited.'); })]);
-  const browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL || 'chrome', args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream'] });
+  const browser = await chromium.launch({ channel: process.env.BROWSER_CHANNEL || 'chrome', args: ['--use-fake-device-for-media-stream', '--use-fake-ui-for-media-stream', '--host-resolver-rules=MAP study.test 127.0.0.1', '--no-proxy-server'] });
   browsers.push(browser);
   const [a, b, c] = await Promise.all([open(browser), open(browser, true), open(browser)]);
+  await c.goto(`http://study.test:${port}`);
+  await ask(c, code);
+  await c.locator('.toast').getByText(/Open the HTTPS link/).waitFor();
+  assert.equal(await c.evaluate(value => JSON.stringify(localStorage).includes(value), code), false);
+  await c.goto(base);
+  console.log('Passed: remote HTTP requires HTTPS before sign-in');
+  const disconnected = await open(browser);
+  await disconnected.routeWebSocket('**/live', socket => socket.close({ code: 1011 }));
+  await ask(disconnected, code);
+  await disconnected.getByText(/WebSocket forwarding/).waitFor();
+  await disconnected.close();
+  console.log('Passed: WebSocket errors have a distinct message');
   await ask(c, 'differentword');
   await c.locator('.answer').waitFor();
   assert.equal(await c.locator('.private').count(), 0);
