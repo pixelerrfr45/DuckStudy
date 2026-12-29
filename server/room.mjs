@@ -57,13 +57,15 @@ export function attachRoom(http, allowed, registration) {
   }
 
   http.on('upgrade', (req, socket, head) => {
-    if (req.url !== '/live' || !allowed.has(req.headers.origin) || sockets.clients.size >= 64) {
+    if (req.url !== '/live' || !allowed(req.headers.host).includes(req.headers.origin) || sockets.clients.size >= 64) {
       return socket.destroy();
     }
     sockets.handleUpgrade(req, socket, head, ws => sockets.emit('connection', ws, req));
   });
 
   sockets.on('connection', (ws, req) => {
+    ws.on('error', () => ws.terminate());
+    if (!registration) return ws.close(4010);
     // Only use a forwarded address behind an explicitly configured, trusted TLS proxy.
     const ip = process.env.TRUST_PROXY === '1' && req.headers['x-real-ip'] || req.socket.remoteAddress;
     let state;
@@ -109,7 +111,6 @@ export function attachRoom(http, allowed, registration) {
 
     ws.alive = true;
     ws.on('pong', () => { ws.alive = true; });
-    ws.on('error', () => ws.terminate());
     ws.on('message', (data, binary) => {
       if (ws.readyState !== WebSocket.OPEN) return;
       try {

@@ -27,8 +27,9 @@ export async function readRegistration() {
   }
   try {
     return JSON.parse(await readFile(file, 'utf8'));
-  } catch {
-    throw Error('Room registration missing. Run npm run setup before starting StudyDuck.');
+  } catch (error) {
+    if (error.code === 'ENOENT') return null;
+    throw Error('Could not load .private/room.json. Check permissions or run npm run setup.', { cause: error });
   }
 }
 

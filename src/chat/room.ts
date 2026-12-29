@@ -38,7 +38,11 @@ export function tryLogin(password: string): Promise<Room | null> {
       else resolve(room);
     }
     socket.onopen = () => worker.postMessage({ type: 'start', password });
-    socket.onclose = e => finish(null, e.code === 4009 ? full : e.code === 4029 ? 'Too many attempts. Try again in a minute.' : unavailable);
+    socket.onclose = e => {
+      if (e.code === 4010) return finish(null, 'StudyDuck setup is incomplete. Contact the site owner.');
+      if (e.code === 4029) return finish(null, 'Too many attempts. Try again in a minute.');
+      finish(null, e.code === 4009 ? full : unavailable);
+    };
     worker.onerror = () => finish(null, unavailable);
     worker.onmessage = ({ data }) => {
       if (data.type === 'miss') return finish(null);

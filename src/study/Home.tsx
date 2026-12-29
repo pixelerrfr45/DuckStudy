@@ -113,7 +113,7 @@ export function Home({ openRoom }: { openRoom: (room: Room) => void }) {
       finally { setBusy(''); }
     }
     const entry = respond(question, selected, steps, current?.entries.at(-1));
-    const thread = current ?? { id: crypto.randomUUID(), title: question.replace(/\s+/g, ' ').slice(0, 64), entries: [], saved: false };
+    const thread = current ?? { id: crypto.randomUUID?.() ?? `study-${Date.now()}`, title: question.replace(/\s+/g, ' ').slice(0, 64), entries: [], saved: false };
     update({ ...thread, entries: [...thread.entries, entry].slice(-30) });
   }
   function shortcut(index: number) {

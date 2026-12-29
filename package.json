@@ -7,7 +7,8 @@
   "scripts": {
     "setup": "node server/setup.mjs",
     "check": "tsc --noEmit",
-    "build": "npm run check && node scripts/assets.mjs && vite build",
+    "build": "npm run check && node scripts/build.mjs",
+    "prestart": "node scripts/build.mjs --if-needed",
     "start": "node server/index.mjs",
     "dev": "npm run build && npm start",
     "test": "node --experimental-strip-types --test tests/*.test.mjs",
@@ -17,19 +18,19 @@
     "@fontsource-variable/figtree": "^5.2.0",
     "@serenity-kit/opaque": "^1.0.0",
     "@tesseract.js-data/eng": "1.0.0",
+    "@vitejs/plugin-react": "^6.0.0",
     "lucide-react": "^1.0.0",
     "react": "^19.2.0",
     "react-dom": "^19.2.0",
+    "sharp": "^0.34.4",
     "tesseract.js": "6.0.1",
+    "vite": "^8.0.0",
     "ws": "^8.18.0"
   },
   "devDependencies": {
     "@types/react": "^19.2.0",
     "@types/react-dom": "^19.2.0",
-    "@vitejs/plugin-react": "^6.0.0",
     "playwright": "^1.56.0",
-    "sharp": "^0.34.4",
-    "typescript": "~5.9.3",
-    "vite": "^8.0.0"
+    "typescript": "~5.9.3"
   }
 }
