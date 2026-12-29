@@ -3,3 +3,13 @@
 
 # Ada Library Information
 *.ali
+
+# StudyDuck
+node_modules/
+dist/
+.private/
+.env*
+*.log
+preview/
+public/ocr/
+public/*.png
